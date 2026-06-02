@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lethe — A World That Forgets</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=DM+Sans:opsz,wght@9..40,300;9..40,400;9..40,500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/style.css">
+  <!-- d3 vendored locally — no CDN dependency, works on an air-gapped VPS -->
+  <script src="/static/vendor/d3.v7.min.js" defer></script>
+  <script src="/static/app.js" type="module" defer></script>
+</head>
+<body>
+
+  <!-- Rumour detail overlay: lineage + belief map, with room to breathe -->
+  <div class="rumour-overlay hidden" id="rumour-overlay" role="dialog" aria-modal="true" aria-labelledby="rumour-detail-title">
+    <div class="rumour-detail-box">
+      <div class="rumour-detail-head">
+        <div class="rumour-detail-heading">
+          <span class="digest-eyebrow">Rumour</span>
+          <h2 class="rumour-detail-title" id="rumour-detail-title">Lineage &amp; belief</h2>
+          <p class="rumour-detail-origin" id="rumour-detail-origin"></p>
+        </div>
+        <button class="digest-close" id="rumour-detail-close" type="button" aria-label="Close">&#x2715;</button>
+      </div>
+      <div class="rumour-detail-tabs" role="tablist">
+        <button class="rd-tab active" id="rd-tab-lineage" data-tab="lineage" role="tab">Lineage</button>
+        <button class="rd-tab" id="rd-tab-beliefs" data-tab="beliefs" role="tab">Beliefs</button>
+      </div>
+      <div class="rumour-detail-body">
+        <div class="rd-panel" id="rd-panel-lineage"></div>
+        <div class="rd-panel" id="rd-panel-beliefs" hidden></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- While-you-were-away digest overlay -->
+  <div class="digest-overlay hidden" id="digest-overlay" role="dialog" aria-modal="true" aria-labelledby="digest-heading">
+    <div class="digest-box">
+      <div class="digest-head">
+        <div>
+          <span class="digest-eyebrow">Chronicle</span>
+          <h2 class="digest-title" id="digest-heading">While you were away</h2>
+          <p class="digest-sub" id="digest-ticks"></p>
+        </div>
+        <button class="digest-close" id="digest-close" type="button" aria-label="Close chronicle">&#x2715;</button>
+      </div>
+      <div class="digest-body" id="digest-narrative">Assembling chronicle&#8230;</div>
+    </div>
+  </div>
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-name">Lethe</span>
+      <span class="brand-rule" aria-hidden="true"></span>
+      <span class="brand-sub">a world that forgets</span>
+    </div>
+
+    <nav class="tab-nav" role="tablist" aria-label="Views">
+      <button class="nav-tab active" data-view="observe" role="tab" aria-selected="true" id="tab-observe">Observe</button>
+      <button class="nav-tab" data-view="inspect" role="tab" aria-selected="false" id="tab-inspect">Inspect</button>
+      <button class="nav-tab" data-view="intervene" role="tab" aria-selected="false" id="tab-intervene">Intervene</button>
+    </nav>
+
+    <div class="topbar-end">
+      <span class="arc-indicator" id="arc-indicator" hidden title="Emergent narrative arc">
+        <span class="arc-dot" aria-hidden="true"></span>
+        <span class="arc-label" id="arc-label"></span>
+      </span>
+
+      <div class="world-control">
+        <button class="btn-run" id="btn-run" type="button" aria-pressed="false"
+                title="Start or pause the autonomous world">
+          <span class="run-glyph" aria-hidden="true"></span>
+          <span class="run-label" id="run-label">Run world</span>
+        </button>
+        <span class="cadence" id="cadence" title="Tick cadence" hidden>
+          <span class="cadence-rate" id="cadence-rate"></span>
+          <span class="cadence-mode" id="cadence-mode"></span>
+        </span>
+        <div class="budget-meter" id="budget-meter" title="Daily token budget used" hidden aria-hidden="true">
+          <div class="budget-fill" id="budget-fill"></div>
+        </div>
+      </div>
+
+      <span class="tick-label" aria-label="Current tick">Tick</span>
+      <span class="tick-value" id="tick-display" aria-live="polite">&#8212;</span>
+      <span class="sse-dot" id="sse-dot" title="Event stream disconnected" aria-hidden="true"></span>
+      <button class="btn-tick" id="btn-tick" title="Advance one tick manually">Run tick</button>
+      <button class="btn-causal" id="btn-causal" title="View causal consequence graph">Causes</button>
+    </div>
+  </header>
+
+  <!-- Consequence graph overlay -->
+  <div class="causal-overlay hidden" id="causal-overlay" role="dialog" aria-modal="true" aria-label="Consequence graph">
+    <div class="causal-box">
+      <div class="causal-head">
+        <span class="label-mono">Consequence Graph</span>
+        <p class="causal-sub">Causal chains — from interventions to outcomes</p>
+        <button class="btn-text small" id="causal-close">Close</button>
+      </div>
+      <svg id="causal-graph" class="causal-svg" aria-label="Causal DAG"></svg>
+      <div class="causal-legend">
+        <span class="causal-node-legend god">god</span>
+        <span class="causal-node-legend dialogue">dialogue</span>
+        <span class="causal-node-legend distortion">distortion</span>
+        <span class="causal-node-legend rumour">rumour</span>
+        <span class="causal-node-legend doctrine">doctrine</span>
+        <span class="causal-node-legend generation">birth</span>
+        <span class="causal-node-legend message">letter</span>
+      </div>
+    </div>
+  </div>
+
+  <main class="main" id="main">
+
+    <!-- ═══════════════ OBSERVE ═══════════════ -->
+    <div class="view" id="view-observe" role="tabpanel" aria-labelledby="tab-observe">
+      <div class="observe-layout">
+
+        <section class="graph-section" aria-label="Village map">
+          <div class="scarcity-banner" id="scarcity-banner" hidden role="status">
+            <span class="scarcity-mark">Scarcity</span>
+            <span class="scarcity-text" id="scarcity-text"></span>
+          </div>
+
+          <!-- Map/Graph lens toggle -->
+          <div class="map-lens-bar" role="group" aria-label="View mode">
+            <button class="map-lens-btn active" id="btn-map-lens" data-lens="village"
+                    title="Village map — agents inhabit their locations">Map</button>
+            <button class="map-lens-btn" id="btn-graph-lens" data-lens="graph"
+                    title="Social graph — trust and familiarity between agents">Graph</button>
+          </div>
+
+          <!-- Graph overlay toggles — only visible when graph lens is active -->
+          <div class="graph-overlay-bar" id="graph-overlay-bar" role="group"
+               aria-label="Graph edge metric" hidden>
+            <span class="graph-overlay-label">Edges:</span>
+            <button class="graph-overlay-btn active" data-overlay="trust"
+                    title="Edge weight = trust between agents">Trust</button>
+            <button class="graph-overlay-btn" data-overlay="interaction"
+                    title="Edge weight = number of conversations">Interactions</button>
+            <button class="graph-overlay-btn" data-overlay="lastseen"
+                    title="Edge fades with ticks since last meeting">Last seen</button>
+            <button class="graph-overlay-btn" data-overlay="rumour"
+                    title="Node glow = rumour exposure (how many rumours an agent carries)">Rumours</button>
+          </div>
+
+          <!-- Replay scrubber — visible once snapshots exist (tick ≥ 5) -->
+          <div class="replay-bar" id="replay-bar" hidden aria-label="Replay history">
+            <span class="replay-label">Live</span>
+            <input type="range" id="replay-slider" class="replay-slider"
+                   min="0" max="0" value="0" step="1"
+                   aria-label="Replay tick">
+            <span class="replay-tick" id="replay-tick-label"></span>
+          </div>
+
+          <!-- Village map (default) -->
+          <svg id="village-map" aria-label="Village map" role="img"></svg>
+
+          <!-- Social graph (toggle lens) -->
+          <svg id="social-graph" aria-hidden="true" hidden></svg>
+
+          <div class="agent-card" id="agent-card" hidden>
+            <p class="agent-card-name" id="ac-name"></p>
+            <dl class="agent-card-meta">
+              <dt>Location</dt><dd id="ac-location">&#8212;</dd>
+              <dt>Memories</dt><dd id="ac-mems">&#8212;</dd>
+              <dt>Mood</dt><dd id="ac-mood">&#8212;</dd>
+              <dt>Coping</dt><dd id="ac-coping">&#8212;</dd>
+              <dt>Resilience</dt><dd id="ac-resilience">&#8212;</dd>
+            </dl>
+            <button class="btn-text" id="ac-inspect">Inspect memories &#8594;</button>
+          </div>
+
+          <!-- Hover-to-mind: ghosted top memory shown on hover near agent seal -->
+          <div class="map-mind-peek" id="map-mind-peek" hidden aria-hidden="true">
+            <p class="map-mind-text" id="map-mind-text"></p>
+          </div>
+        </section>
+
+        <aside class="stream-aside" aria-label="Event stream">
+          <div class="aside-header">
+            <span class="label-mono">Event stream</span>
+          </div>
+          <div class="event-list" id="event-list" aria-live="polite" aria-label="Live events">
+            <p class="empty-state">No events yet. Start the daemon or run a tick.</p>
+          </div>
+        </aside>
+
+      </div>
+    </div>
+
+    <!-- ═══════════════ INSPECT ═══════════════ -->
+    <div class="view" id="view-inspect" hidden role="tabpanel" aria-labelledby="tab-inspect">
+      <div class="inspect-layout">
+
+        <section class="memory-section" aria-label="Agent memories">
+          <div class="section-header">
+            <span class="label-mono">Memory</span>
+            <div class="agent-pills" id="agent-pills" role="group" aria-label="Select agent"></div>
+            <!-- Thoughts / Timeline mode toggle (mirrors the Map/Graph lens) -->
+            <div class="mem-mode-bar" id="mem-mode-bar" role="group" aria-label="Memory view mode" hidden>
+              <button class="mem-mode-btn active" id="btn-thoughts-mode" data-mode="thoughts"
+                      title="Read the agent's memories as cards">Thoughts</button>
+              <button class="mem-mode-btn" id="btn-timeline-mode" data-mode="timeline"
+                      title="See every memory's decay curve over time">Timeline</button>
+            </div>
+          </div>
+
+          <!-- Thoughts: memory cards -->
+          <div class="memory-list" id="memory-list">
+            <p class="empty-state">Select an agent above to inspect their memories.</p>
+          </div>
+
+          <!-- Timeline: full-size decay-curve view -->
+          <div class="memory-timeline-view" id="memory-timeline-view" hidden aria-label="Memory decay timeline">
+            <div class="timeline-toolbar">
+              <span class="timeline-count" id="timeline-count"></span>
+              <div class="timeline-legend" aria-hidden="true">
+                <span class="tl-key"><i class="tl-swatch tl-vivid"></i>vivid</span>
+                <span class="tl-key"><i class="tl-swatch tl-fading"></i>fading</span>
+                <span class="tl-key"><i class="tl-swatch tl-forgotten"></i>forgotten</span>
+                <span class="tl-key"><i class="tl-swatch tl-threshold"></i>distortion threshold</span>
+              </div>
+            </div>
+            <div class="memory-timeline" id="memory-timeline" aria-label="Memory fidelity over time"></div>
+            <div class="timeline-tip" id="timeline-tip" hidden aria-hidden="true"></div>
+          </div>
+
+          <!-- Autopsy panel: slides in when a distorted memory is clicked -->
+          <div class="autopsy-panel" id="autopsy-panel" hidden aria-label="Memory autopsy">
+            <div class="autopsy-header">
+              <span class="label-mono">Memory Autopsy</span>
+              <p class="autopsy-sub" id="autopsy-sub"></p>
+              <button class="btn-text small" id="autopsy-close">Close</button>
+            </div>
+            <div class="autopsy-timeline" id="autopsy-timeline"></div>
+          </div>
+        </section>
+
+        <aside class="rumour-aside" aria-label="Rumours and beliefs">
+          <!-- Doctrines: crystallised shared beliefs (emergent religion) -->
+          <div class="doctrine-pane" id="doctrine-pane" hidden>
+            <div class="aside-header">
+              <span class="label-mono">Doctrine</span>
+              <span class="label-count" id="doctrine-count"></span>
+            </div>
+            <div class="doctrine-list" id="doctrine-list" aria-label="Village doctrines">
+              <p class="empty-state">No doctrines have formed.</p>
+            </div>
+          </div>
+
+          <!-- Worldview: agent's current beliefs -->
+          <div class="beliefs-pane" id="beliefs-pane" hidden>
+            <div class="aside-header">
+              <span class="label-mono">Worldview</span>
+              <span class="label-count" id="belief-count"></span>
+            </div>
+            <div class="belief-list" id="belief-list" aria-label="Agent beliefs">
+              <p class="empty-state">No beliefs formed yet.</p>
+            </div>
+          </div>
+
+          <div class="rumour-pane">
+            <div class="aside-header">
+              <span class="label-mono">Rumours</span>
+              <span class="label-count" id="rumour-count"></span>
+            </div>
+            <div class="rumour-list" id="rumour-list">
+              <p class="empty-state">No rumours circulating yet.</p>
+            </div>
+          </div>
+        </aside>
+
+      </div>
+    </div>
+
+    <!-- ═══════════════ INTERVENE ═══════════════ -->
+    <div class="view" id="view-intervene" hidden role="tabpanel" aria-labelledby="tab-intervene">
+      <div class="intervene-scroll">
+        <div class="intervene-inner">
+
+          <header class="god-header">
+            <h2 class="god-title">God Console</h2>
+            <p class="god-desc">Invisible interventions in a world that does not know it is being watched. Each action leaves no visible trace to its inhabitants.</p>
+          </header>
+
+          <div class="god-grid">
+
+            <!-- Whisper -->
+            <section class="god-card" aria-labelledby="form-whisper-title">
+              <div class="god-card-head">
+                <h3 class="god-card-title" id="form-whisper-title">Whisper</h3>
+                <p class="god-card-desc">Plant a fabricated memory directly in an agent&#8217;s mind. They will believe they witnessed it themselves.</p>
+              </div>
+              <div class="form-field">
+                <label class="form-label" for="w-agent">Agent</label>
+                <select class="form-select" id="w-agent"></select>
+              </div>
+              <div class="form-field">
+                <label class="form-label" for="w-content">Memory to plant</label>
+                <textarea class="form-textarea" id="w-content" placeholder="What should they remember&#8230;" rows="3"></textarea>
+              </div>
+              <div class="form-row">
+                <div class="form-field">
+                  <label class="form-label range-label" for="w-importance">Importance <span class="form-val" id="w-importance-val">7</span></label>
+                  <input type="range" class="form-range" id="w-importance" min="1" max="10" value="7" step="0.5" aria-describedby="w-importance-val">
+                </div>
+                <div class="form-field">
+                  <label class="form-label range-label" for="w-valence">Valence <span class="form-val" id="w-valence-val">0</span></label>
+                  <input type="range" class="form-range" id="w-valence" min="-1" max="1" value="0" step="0.1" aria-describedby="w-valence-val">
+                </div>
+              </div>
+              <button class="btn-god" id="btn-whisper">Whisper</button>
+            </section>
+
+            <!-- Scarcity -->
+            <section class="god-card" aria-labelledby="form-scarcity-title">
+              <div class="god-card-head">
+                <h3 class="god-card-title" id="form-scarcity-title">Scarcity</h3>
+                <p class="god-card-desc">Create a resource shortage. Every agent will know it has happened and must react.</p>
+              </div>
+              <div class="form-field">
+                <label class="form-label" for="sc-resource">Resource</label>
+                <input class="form-input" id="sc-resource" placeholder="e.g. grain, water, medicine" autocomplete="off">
+              </div>
+              <div class="form-field">
+                <label class="form-label range-label" for="sc-severity">Severity <span class="form-val" id="sc-severity-val">0.5</span></label>
+                <input type="range" class="form-range" id="sc-severity" min="0" max="1" value="0.5" step="0.1" aria-describedby="sc-severity-val">
+              </div>
+              <button class="btn-god" id="btn-scarcity">Trigger scarcity</button>
+            </section>
+
+            <!-- Nudge -->
+            <section class="god-card" aria-labelledby="form-nudge-title">
+              <div class="god-card-head">
+                <h3 class="god-card-title" id="form-nudge-title">Nudge relationship</h3>
+                <p class="god-card-desc">Silently shift trust or affection between two agents. They will feel the effect without knowing its cause.</p>
+              </div>
+              <div class="form-row">
+                <div class="form-field">
+                  <label class="form-label" for="nu-a">Agent A</label>
+                  <select class="form-select" id="nu-a"></select>
+                </div>
+                <div class="form-field">
+                  <label class="form-label" for="nu-b">Agent B</label>
+                  <select class="form-select" id="nu-b"></select>
+                </div>
+              </div>
+              <div class="form-row">
+                <div class="form-field">
+                  <label class="form-label range-label" for="nu-trust">Trust &#916; <span class="form-val" id="nu-trust-val">0</span></label>
+                  <input type="range" class="form-range" id="nu-trust" min="-0.5" max="0.5" value="0" step="0.05" aria-describedby="nu-trust-val">
+                </div>
+                <div class="form-field">
+                  <label class="form-label range-label" for="nu-affection">Affection &#916; <span class="form-val" id="nu-affection-val">0</span></label>
+                  <input type="range" class="form-range" id="nu-affection" min="-0.5" max="0.5" value="0" step="0.05" aria-describedby="nu-affection-val">
+                </div>
+              </div>
+              <button class="btn-god" id="btn-nudge">Nudge</button>
+            </section>
+
+            <!-- Plant rumour -->
+            <section class="god-card" aria-labelledby="form-rumour-title">
+              <div class="god-card-head">
+                <h3 class="god-card-title" id="form-rumour-title">Plant rumour</h3>
+                <p class="god-card-desc">Seed a piece of information through one agent. It will spread hop by hop, mutating as it travels.</p>
+              </div>
+              <div class="form-field">
+                <label class="form-label" for="ru-agent">Origin agent</label>
+                <select class="form-select" id="ru-agent"></select>
+              </div>
+              <div class="form-field">
+                <label class="form-label" for="ru-content">The rumour</label>
+                <textarea class="form-textarea" id="ru-content" placeholder="The story to spread&#8230;" rows="3"></textarea>
+              </div>
+              <button class="btn-god" id="btn-rumor">Plant rumour</button>
+            </section>
+
+            <!-- Introduce stranger -->
+            <section class="god-card" aria-labelledby="form-introduce-title">
+              <div class="god-card-head">
+                <h3 class="god-card-title" id="form-introduce-title">Introduce stranger</h3>
+                <p class="god-card-desc">Drop a new agent into the world. They will begin interacting with the existing inhabitants immediately.</p>
+              </div>
+              <div class="form-field">
+                <label class="form-label" for="in-name">Name</label>
+                <input class="form-input" id="in-name" placeholder="Stranger&#8217;s name" autocomplete="off">
+              </div>
+              <div class="form-field">
+                <label class="form-label" for="in-backstory">Backstory</label>
+                <textarea class="form-textarea" id="in-backstory" placeholder="Brief history&#8230;" rows="2"></textarea>
+              </div>
+              <div class="form-field">
+                <label class="form-label" for="in-goals">Goals</label>
+                <input class="form-input" id="in-goals" placeholder="Comma-separated goals" autocomplete="off">
+              </div>
+              <button class="btn-god" id="btn-introduce">Introduce</button>
+            </section>
+
+          </div>
+
+          <!-- What-if branching -->
+          <div class="whatif-section">
+            <header class="whatif-header">
+              <h3 class="whatif-title">What if&hellip;?</h3>
+              <p class="whatif-desc">Fork the world at a past snapshot, apply a hypothetical change, simulate forward, and compare outcomes with the real timeline. Uses stub LLM &mdash; zero cost.</p>
+            </header>
+            <div class="whatif-form">
+              <div class="form-field">
+                <label class="form-label" for="wi-tick">Fork at tick</label>
+                <input class="form-input" id="wi-tick" type="number" min="0" value="0" style="width:90px">
+              </div>
+              <div class="form-field">
+                <label class="form-label" for="wi-change">Hypothetical change</label>
+                <select class="form-input" id="wi-change">
+                  <option value="none">No change (baseline comparison)</option>
+                  <option value="whisper">Whisper to agent</option>
+                  <option value="nudge">Nudge relationship</option>
+                  <option value="plant_rumor">Plant a rumour</option>
+                  <option value="scarcity">Trigger scarcity</option>
+                </select>
+              </div>
+              <div class="whatif-change-params" id="wi-params-whisper" hidden>
+                <div class="form-field">
+                  <label class="form-label" for="wi-agent">Agent</label>
+                  <select class="form-input" id="wi-agent"></select>
+                </div>
+                <div class="form-field">
+                  <label class="form-label" for="wi-content">Content</label>
+                  <input class="form-input" id="wi-content" placeholder="Memory to plant&hellip;">
+                </div>
+                <div class="form-field">
+                  <label class="form-label" for="wi-importance">Importance <span id="wi-imp-val">7</span></label>
+                  <input type="range" id="wi-importance" min="1" max="10" step="0.5" value="7">
+                </div>
+                <div class="form-field">
+                  <label class="form-label" for="wi-valence">Emotional valence <span id="wi-val-val">-0.7</span></label>
+                  <input type="range" id="wi-valence" min="-1" max="1" step="0.1" value="-0.7">
+                </div>
+              </div>
+              <div class="whatif-change-params" id="wi-params-nudge" hidden>
+                <div class="form-field">
+                  <label class="form-label" for="wi-agent-a">Agent A</label>
+                  <select class="form-input" id="wi-agent-a"></select>
+                </div>
+                <div class="form-field">
+                  <label class="form-label" for="wi-agent-b">Agent B</label>
+                  <select class="form-input" id="wi-agent-b"></select>
+                </div>
+                <div class="form-field">
+                  <label class="form-label" for="wi-trust">Trust delta <span id="wi-trust-val">-0.5</span></label>
+                  <input type="range" id="wi-trust" min="-1" max="1" step="0.1" value="-0.5">
+                </div>
+              </div>
+              <div class="whatif-change-params" id="wi-params-plant_rumor" hidden>
+                <div class="form-field">
+                  <label class="form-label" for="wi-rumor-agent">Via agent</label>
+                  <select class="form-input" id="wi-rumor-agent"></select>
+                </div>
+                <div class="form-field">
+                  <label class="form-label" for="wi-rumor-content">Rumour content</label>
+                  <input class="form-input" id="wi-rumor-content" placeholder="Rumour text&hellip;">
+                </div>
+              </div>
+              <div class="whatif-change-params" id="wi-params-scarcity" hidden>
+                <div class="form-field">
+                  <label class="form-label" for="wi-resource">Resource</label>
+                  <input class="form-input" id="wi-resource" value="grain">
+                </div>
+                <div class="form-field">
+                  <label class="form-label" for="wi-severity">Severity <span id="wi-sev-val">0.6</span></label>
+                  <input type="range" id="wi-severity" min="0" max="1" step="0.1" value="0.6">
+                </div>
+              </div>
+              <div class="form-field">
+                <label class="form-label" for="wi-ticks">Simulate ticks</label>
+                <input class="form-input" id="wi-ticks" type="number" min="1" max="30" value="10" style="width:70px">
+              </div>
+              <button class="btn-god" id="btn-whatif">Run what-if</button>
+            </div>
+            <div class="whatif-result" id="whatif-result" hidden>
+              <p class="label-mono">Result</p>
+              <div id="whatif-result-body"></div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </div>
+
+  </main>
+</body>
+</html>

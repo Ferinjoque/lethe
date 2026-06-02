@@ -1,0 +1,37 @@
+# Lethe — one container, persistent volume, runs the world 24/7.
+#
+#   docker compose up -d --build
+#   open http://localhost:8090
+#
+# Host port 8090 is used because 8000/8080 are commonly taken by other local
+# servers. Change the left side of "ports" to remap. World state (DB + model
+# cache) persists in the named volume `lethe_data` across restarts/rebuilds.
+
+services:
+  lethe:
+    build: .
+    image: lethe:latest
+    container_name: lethe
+    restart: unless-stopped
+    ports:
+      - "8090:8000"
+    env_file:
+      - .env
+    environment:
+      LETHE_AUTORUN: "1"
+      LETHE_DB_PATH: /data/lethe.db
+      FASTEMBED_CACHE_PATH: /data/fastembed_cache
+      # Adaptive cadence is on by default; tune the daily budget for your tier.
+      LETHE_ADAPTIVE_CADENCE: "true"
+      LETHE_DAILY_TOKEN_BUDGET: "2000000"
+    volumes:
+      - lethe_data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+volumes:
+  lethe_data:
